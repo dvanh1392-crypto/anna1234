@@ -1,0 +1,1220 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cờ Lật / 黑白棋 Online & Leaderboard</title>
+    <!-- Thư viện PeerJS hỗ trợ chơi Online -->
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --card-bg: rgba(30, 41, 59, 0.85);
+            --primary: #3b82f6;
+            --primary-hover: #2563eb;
+            --accent: #38bdf8;
+            --gold: #f59e0b;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --board-bg: #0f392b; 
+            --cell-bg: #10b981; 
+            --cell-hover: #34d399;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+        }
+
+        body {
+            background: radial-gradient(circle at top left, #1e1b4b, #0f172a);
+            color: var(--text-main);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 12px;
+        }
+
+        .container {
+            position: relative;
+            background: var(--card-bg);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            padding: 22px 18px;
+            border-radius: 20px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+            text-align: center;
+            max-width: 480px;
+            width: 100%;
+        }
+
+        .header-actions {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            display: flex;
+            gap: 6px;
+            z-index: 10;
+        }
+
+        .lang-switch {
+            display: flex;
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 10px;
+            padding: 2px;
+        }
+
+        .lang-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            padding: 2px 7px;
+            font-size: 11px;
+            font-weight: 700;
+            border-radius: 7px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .lang-btn.active {
+            background: var(--primary);
+            color: #fff;
+        }
+
+        .btn-rules-icon, .btn-leaderboard-icon {
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            color: var(--accent);
+            border-radius: 10px;
+            padding: 2px 8px;
+            font-size: 12px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .btn-leaderboard-icon {
+            border-color: rgba(245, 158, 11, 0.4);
+            color: var(--gold);
+        }
+
+        .hidden { display: none !important; }
+
+        h2 {
+            font-size: 22px;
+            margin-bottom: 18px;
+            padding-right: 120px;
+            text-align: left;
+            background: linear-gradient(to right, #38bdf8, #818cf8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .form-group {
+            margin-bottom: 12px;
+            text-align: left;
+        }
+
+        .form-row {
+            display: flex;
+            gap: 10px;
+        }
+
+        .form-row .form-group { flex: 1; }
+
+        label {
+            display: block;
+            margin-bottom: 4px;
+            font-size: 11px;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        input, select {
+            width: 100%;
+            padding: 10px 12px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            background-color: rgba(15, 23, 42, 0.7);
+            color: #fff;
+            font-size: 14px;
+            outline: none;
+        }
+
+        input:focus, select:focus { border-color: var(--accent); }
+
+        button {
+            width: 100%;
+            padding: 11px;
+            border-radius: 10px;
+            border: none;
+            background-color: var(--primary);
+            color: white;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            margin-top: 8px;
+        }
+
+        button:hover { background-color: var(--primary-hover); }
+
+        .btn-secondary { background-color: #475569; }
+        .btn-secondary:hover { background-color: #334155; }
+
+        .btn-success { background-color: #10b981; }
+        .btn-success:hover { background-color: #059669; }
+
+        .btn-danger { background-color: #ef4444; }
+        .btn-danger:hover { background-color: #dc2626; }
+
+        .btn-gold { background-color: var(--gold); color: #000; }
+        .btn-gold:hover { background-color: #d97706; }
+
+        .stats-badge {
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid rgba(245, 158, 11, 0.3);
+            border-radius: 10px;
+            padding: 8px 12px;
+            margin-bottom: 12px;
+            text-align: left;
+            font-size: 13px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .stats-badge span { color: var(--gold); font-weight: bold; font-size: 15px; }
+
+        #online-panel {
+            background: rgba(15, 23, 42, 0.5);
+            padding: 12px;
+            border-radius: 12px;
+            margin-bottom: 12px;
+            border: 1px dashed rgba(255, 255, 255, 0.2);
+        }
+
+        .room-code-box {
+            background: #0f172a;
+            padding: 8px;
+            font-size: 20px;
+            font-weight: bold;
+            color: var(--accent);
+            letter-spacing: 4px;
+            border-radius: 8px;
+            margin: 6px 0;
+            user-select: all;
+            border: 1px solid rgba(56, 189, 248, 0.3);
+        }
+
+        .scoreboard {
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+
+        .score-box {
+            background: rgba(15, 23, 42, 0.6);
+            padding: 8px;
+            border-radius: 10px;
+            width: 48%;
+            border: 2px solid transparent;
+            transition: all 0.3s ease;
+        }
+
+        .score-box.active-turn {
+            border-color: var(--accent);
+            box-shadow: 0 0 12px rgba(56, 189, 248, 0.25);
+            background: rgba(30, 41, 59, 0.95);
+        }
+
+        .player-name { font-size: 13px; font-weight: bold; margin-bottom: 2px; }
+        .score-num { font-size: 20px; font-weight: 800; color: var(--accent); }
+        .timer-info { font-size: 11px; color: var(--text-muted); margin-top: 1px; }
+
+        #board-container { display: flex; justify-content: center; margin: 10px 0; }
+        #board {
+            display: grid;
+            gap: 3px;
+            background-color: var(--board-bg);
+            padding: 8px;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5), inset 0 0 15px rgba(0, 0, 0, 0.4);
+            border: 2px solid #1e523f;
+        }
+
+        .cell {
+            background-color: var(--cell-bg);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            cursor: pointer;
+            border-radius: 4px;
+            box-shadow: inset 0 0 2px rgba(255, 255, 255, 0.3);
+            transition: background 0.15s ease;
+        }
+
+        .cell:hover { background-color: var(--cell-hover); }
+
+        .cell.valid-move::after {
+            content: '';
+            background-color: rgba(255, 255, 255, 0.6);
+            border-radius: 50%;
+            position: absolute;
+            box-shadow: 0 0 5px rgba(255, 255, 255, 0.8);
+        }
+
+        .piece-container {
+            width: 84%; height: 84%;
+            position: relative;
+            transform-style: preserve-3d;
+            transition: transform 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .piece-container.flipped-white { transform: rotateY(180deg); }
+
+        .piece-front, .piece-back {
+            position: absolute; width: 100%; height: 100%;
+            border-radius: 50%; backface-visibility: hidden;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.4);
+        }
+
+        .piece-front { background: radial-gradient(circle at 35% 35%, #4b5563, #111827); }
+        .piece-back {
+            background: radial-gradient(circle at 35% 35%, #ffffff, #d1d5db);
+            transform: rotateY(180deg);
+        }
+
+        .modal {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(8px);
+            display: flex; justify-content: center; align-items: center;
+            visibility: hidden; opacity: 0;
+            transition: opacity 0.3s ease;
+            z-index: 2000;
+        }
+
+        .modal.active { visibility: visible; opacity: 1; }
+
+        .modal-content {
+            background: #1e293b;
+            padding: 24px;
+            border-radius: 16px;
+            text-align: center;
+            max-width: 440px;
+            width: 90%;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.8);
+            max-height: 85vh;
+            overflow-y: auto;
+        }
+
+        .rules-content {
+            text-align: left;
+            font-size: 13px;
+            line-height: 1.6;
+            color: #cbd5e1;
+        }
+        .rules-content h4 { color: var(--accent); margin: 12px 0 4px 0; font-size: 14px; }
+        .rules-content ul { padding-left: 18px; }
+        .rules-content li { margin-bottom: 6px; }
+
+        .lb-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+            font-size: 13px;
+            text-align: left;
+        }
+        .lb-table th {
+            background-color: rgba(15, 23, 42, 0.8);
+            color: var(--accent);
+            padding: 8px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .lb-table td {
+            padding: 8px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .lb-table tr:nth-child(1) td { color: var(--gold); font-weight: bold; }
+        .lb-table tr:nth-child(2) td { color: #e2e8f0; font-weight: bold; }
+        .lb-table tr:nth-child(3) td { color: #cd7f32; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <!-- Thanh công cụ trên cùng -->
+        <div class="header-actions">
+            <button class="btn-leaderboard-icon" id="btn-open-lb" title="Bảng thành tích">🏆 <span id="lbl-btn-lb">BXH</span></button>
+            <button class="btn-rules-icon" id="btn-quick-rules" title="Luật chơi">📖 <span id="lbl-btn-rules">Luật</span></button>
+            <div class="lang-switch">
+                <button class="lang-btn active" onclick="switchLanguage('vi', event)">VI</button>
+                <button class="lang-btn" onclick="switchLanguage('zh', event)">中</button>
+            </div>
+        </div>
+
+        <!-- Màn hình Cài đặt Menu -->
+        <div id="setup-screen">
+            <h2 id="title-game">Trò Chơi Cờ Lật</h2>
+            
+            <div class="stats-badge">
+                <span id="lbl-total-wins-text">Trận Thắng Tích Lũy:</span>
+                <span id="disp-player-wins">0</span>
+            </div>
+
+            <div class="form-group">
+                <label id="lbl-mode">Chế Độ Chơi</label>
+                <select id="game-mode">
+                    <option value="pvp" id="opt-pvp">Chơi 2 Người (Chung Máy)</option>
+                    <option value="ai" id="opt-ai">Đấu Với Máy (AI)</option>
+                    <option value="online" id="opt-online">Chơi Trực Tuyến (Online)</option>
+                </select>
+            </div>
+
+            <!-- Khung Trực Tuyến Online -->
+            <div id="online-panel" class="hidden">
+                <div style="display: flex; gap: 8px; margin-bottom: 8px;">
+                    <button type="button" id="btn-create-room" class="btn-success">Tạo Phòng Mới</button>
+                    <button type="button" id="btn-show-join">Tham Gia Phòng</button>
+                </div>
+                
+                <div id="join-input-group" class="hidden">
+                    <input type="text" id="room-code-input" placeholder="Nhập mã 6 số..." style="margin-bottom: 8px;">
+                    <button type="button" id="btn-connect-room" class="btn-success">Kết Nối Đối Thủ</button>
+                </div>
+
+                <div id="room-code-display" class="hidden">
+                    <label id="lbl-your-code">Mã Phòng Của Bạn:</label>
+                    <div id="my-room-code" class="room-code-box">------</div>
+                    <button type="button" id="btn-copy-link" style="background-color: #818cf8; margin-top: 0;">📋 Sao Chép Link Mời</button>
+                </div>
+
+                <div id="online-status" style="margin-top: 6px; font-size: 12px; font-weight: bold; color: var(--accent);"></div>
+            </div>
+
+            <div class="form-group" id="board-size-group">
+                <label id="lbl-size">Kích Thước Bàn Cờ</label>
+                <select id="board-size">
+                    <option value="8">8 x 8 (Tiêu Chuẩn)</option>
+                    <option value="6">6 x 6 (Nhanh)</option>
+                    <option value="10">10 x 10 (Rộng)</option>
+                </select>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label id="lbl-turn-time">Thời Gian/Lượt (Giây)</label>
+                    <input type="number" id="input-turn-time" value="30" min="5" max="300">
+                </div>
+                <div class="form-group">
+                    <label id="lbl-total-time">Tổng Thời Gian (Phút)</label>
+                    <input type="number" id="input-total-time" value="10" min="1" max="60">
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label id="p1-label">Tên Của Bạn</label>
+                <input type="text" id="p1-name" placeholder="Nhập tên người chơi 1">
+            </div>
+
+            <div class="form-group" id="p2-name-group">
+                <label id="p2-label">Người Chơi 2 (Quân Trắng)</label>
+                <input type="text" id="p2-name" placeholder="Nhập tên người chơi 2">
+            </div>
+
+            <button id="start-btn">Bắt Đầu Trò Chơi</button>
+            <button id="btn-show-lb" class="btn-gold">🏆 Xem Bảng Xếp Hạng Công Khai</button>
+        </div>
+
+        <!-- Màn hình Chơi Game -->
+        <div id="game-screen" class="hidden">
+            <div class="scoreboard">
+                <div id="p1-box" class="score-box">
+                    <div id="display-p1-name" class="player-name">P1</div>
+                    <div class="score-num" id="black-score">2</div>
+                    <div class="timer-info"><span id="lbl-p1-turn">Lượt</span>: <span id="p1-turn-timer">0s</span></div>
+                    <div class="timer-info"><span id="lbl-p1-total">Tổng</span>: <span id="p1-total-timer">00:00</span></div>
+                </div>
+                <div id="p2-box" class="score-box">
+                    <div id="display-p2-name" class="player-name">P2</div>
+                    <div class="score-num" id="white-score">2</div>
+                    <div class="timer-info"><span id="lbl-p2-turn">Lượt</span>: <span id="p2-turn-timer">0s</span></div>
+                    <div class="timer-info"><span id="lbl-p2-total">Tổng</span>: <span id="p2-total-timer">00:00</span></div>
+                </div>
+            </div>
+
+            <h3 id="turn-indicator" style="font-size: 14px; margin-bottom: 6px; color: var(--accent);">Lượt: Đen</h3>
+
+            <div id="board-container">
+                <div id="board"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL NHẬP TÊN CHO NGƯỜI CHƠI MỚI (KHI VÀO BẰNG LINK) -->
+    <div id="new-player-modal" class="modal">
+        <div class="modal-content">
+            <h3 id="np-modal-title" style="color: var(--accent); margin-bottom: 12px; font-size: 18px;">Chào Mường Người Chơi Mới!</h3>
+            <p id="np-modal-desc" style="font-size: 13px; color: var(--text-muted); margin-bottom: 14px;">Bạn chưa từng tham gia trò chơi. Vui lòng nhập tên để lưu hồ sơ và tham gia phòng đấu:</p>
+            <input type="text" id="np-input-name" placeholder="Nhập tên của bạn..." style="margin-bottom: 14px;">
+            <button id="np-btn-submit" class="btn-success">Vào Game & Kết Nối</button>
+        </div>
+    </div>
+
+    <!-- MODAL BẢNG XẾP HẠNG -->
+    <div id="lb-modal" class="modal">
+        <div class="modal-content">
+            <h3 id="lb-modal-title" style="color: var(--gold); margin-bottom: 12px; font-size: 18px;">🏆 Bảng Thành Tích Công Khai</h3>
+            <table class="lb-table">
+                <thead>
+                    <tr>
+                        <th id="lb-th-rank">Hạng</th>
+                        <th id="lb-th-name">Người Chơi</th>
+                        <th id="lb-th-wins">Trận Thắng</th>
+                    </tr>
+                </thead>
+                <tbody id="lb-tbody"></tbody>
+            </table>
+            <button id="btn-close-lb" class="btn-secondary" style="margin-top: 16px;">Đóng</button>
+        </div>
+    </div>
+
+    <!-- MODAL HƯỚNG DẪN LUẬT CHƠI -->
+    <div id="rules-modal" class="modal">
+        <div class="modal-content">
+            <h3 id="r-modal-title" style="color: var(--accent); margin-bottom: 12px; font-size: 18px;">📖 Luật Chơi Cờ Lật (Reversi)</h3>
+            <div class="rules-content" id="rules-text-box"></div>
+            <button id="btn-close-rules" class="btn-success" style="margin-top: 16px;">Đã Hiểu</button>
+        </div>
+    </div>
+
+    <!-- MODAL KẾT QUẢ VÁN ĐẤU -->
+    <div id="result-modal" class="modal">
+        <div class="modal-content">
+            <h2 id="m-reason" style="padding-right: 0; text-align: center;">Kết Quả</h2>
+            <h3 id="m-winner" style="margin: 10px 0; color: var(--accent);">-</h3>
+            <p><span id="m-p1-name">P1</span>: <span id="m-p1-score">0</span></p>
+            <p><span id="m-p2-name">P2</span>: <span id="m-p2-score">0</span></p>
+            <br>
+            <button id="m-btn-replay" class="btn-success">Chơi Lại</button>
+            <button id="m-btn-exit" class="btn-danger">Thoát Màn Hình Chính</button>
+        </div>
+    </div>
+
+    <!-- MODAL LỜI MỜI CHƠI LẠI -->
+    <div id="invite-modal" class="modal">
+        <div class="modal-content">
+            <h3 id="inv-title" style="margin-bottom: 12px; color: var(--accent);">Lời Mời Chơi Lại</h3>
+            <p id="inv-text" style="font-size: 14px; margin-bottom: 16px;">...</p>
+            <div id="inv-actions" style="display: flex; gap: 10px;">
+                <button id="inv-btn-accept" class="btn-success" style="margin-top:0;">Chấp Nhận</button>
+                <button id="inv-btn-reject" class="btn-danger" style="margin-top:0;">Từ Chối</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* =========================================================
+           1. CƠ SỞ DỮ LIỆU SQL / INDEXEDDB & LƯU TÊN 
+           ========================================================= */
+        let db;
+        let currentPlayer = { id: '', name: '', win_count: 0 };
+        let isHasHistory = false; // Biến kiểm tra người dùng đã có lịch sử chưa
+        let pendingRoomCode = null; // Lưu mã phòng chờ kết nối sau khi nhập tên
+
+        function initDatabase(callback) {
+            const request = indexedDB.open("ReversiSQLDB", 1);
+            
+            request.onupgradeneeded = function(e) {
+                db = e.target.result;
+                if (!db.objectStoreNames.contains("player_stats")) {
+                    const store = db.createObjectStore("player_stats", { keyPath: "id" });
+                    store.createIndex("win_count", "win_count", { unique: false });
+                }
+            };
+
+            request.onsuccess = function(e) {
+                db = e.target.result;
+                loadOrCreatePlayerProfile(callback);
+            };
+        }
+
+        function loadOrCreatePlayerProfile(callback) {
+            let savedId = localStorage.getItem("reversi_player_id");
+            if (!savedId) {
+                // Người chơi mới hoàn toàn chưa từng chơi
+                isHasHistory = false;
+                savedId = "PLR-" + Math.floor(100000 + Math.random() * 900000);
+                localStorage.setItem("reversi_player_id", savedId);
+                currentPlayer = { id: savedId, name: "", win_count: 0 };
+                if (callback) callback(false);
+            } else {
+                // Đã từng ghé thăm, kiểm tra DB
+                const tx = db.transaction("player_stats", "readonly");
+                const store = tx.objectStore("player_stats");
+                const getReq = store.get(savedId);
+
+                getReq.onsuccess = function() {
+                    if (getReq.result && getReq.result.name) {
+                        currentPlayer = getReq.result;
+                        isHasHistory = true; // Đã từng có lịch sử lưu tên
+                        updatePlayerCardUI();
+                        if (callback) callback(true);
+                    } else {
+                        isHasHistory = false;
+                        currentPlayer = { id: savedId, name: "", win_count: 0 };
+                        if (callback) callback(false);
+                    }
+                };
+            }
+        }
+
+        function updatePlayerCardUI() {
+            document.getElementById("disp-player-wins").innerText = currentPlayer.win_count;
+            if(currentPlayer.name) {
+                document.getElementById("p1-name").value = currentPlayer.name;
+            }
+        }
+
+        function savePlayerNameToDB(newName) {
+            if (!newName) return;
+            currentPlayer.name = newName;
+            isHasHistory = true;
+            const tx = db.transaction("player_stats", "readwrite");
+            const store = tx.objectStore("player_stats");
+            store.put(currentPlayer);
+            updatePlayerCardUI();
+        }
+
+        function recordWinForCurrentPlayer() {
+            currentPlayer.win_count += 1;
+            const tx = db.transaction("player_stats", "readwrite");
+            const store = tx.objectStore("player_stats");
+            store.put(currentPlayer);
+            updatePlayerCardUI();
+        }
+
+        function renderLeaderboard() {
+            const tx = db.transaction("player_stats", "readonly");
+            const store = tx.objectStore("player_stats");
+            const index = store.index("win_count");
+            const tbody = document.getElementById("lb-tbody");
+            tbody.innerHTML = "";
+
+            let rank = 1;
+            index.openCursor(null, "prev").onsuccess = function(e) {
+                const cursor = e.target.result;
+                if (cursor) {
+                    if(cursor.value.name) { // Chỉ hiển thị người đã có tên
+                        const row = document.createElement("tr");
+                        row.innerHTML = `
+                            <td>#${rank++}</td>
+                            <td>${cursor.value.name}</td>
+                            <td>${cursor.value.win_count}</td>
+                        `;
+                        tbody.appendChild(row);
+                    }
+                    cursor.continue();
+                }
+            };
+            document.getElementById("lb-modal").classList.add("active");
+        }
+
+        /* =========================================================
+           2. HỆ THỐNG ĐA NGÔN NGỮ (I18N)
+           ========================================================= */
+        let lang = "vi";
+        const i18n = {
+            vi: {
+                title: "Trò Chơi Cờ Lật", mode: "Chế Độ Chơi", pvp: "Chơi 2 Người (Chung Máy)", ai: "Đấu Với Máy (AI)", online: "Chơi Trực Tuyến (Online)",
+                size: "Kích Thước Bàn Cờ", p1Label: "Tên Của Bạn", p2Label: "Người Chơi 2 (Quân Trắng)", start: "Bắt Đầu Trò Chơi",
+                createRoom: "Tạo Phòng Mới", joinRoom: "Tham Gia Phòng", yourCode: "Mã Phòng Của Bạn:", connect: "Kết Nối Đối Thủ",
+                defP1: "Người Chơi 1", defP2: "Người Chơi 2", aiName: "Máy (AI)",
+                turn: "Lượt đi: {name}", win: "{name} Thắng!", draw: "Hòa Nhau!",
+                timeoutMove: "Hết giờ lượt đi!", timeoutTotal: "Hết tổng thời gian!", normalEnd: "Trận Đấu Kết Thúc",
+                pass: "{name} không có nước đi hợp lệ! Bị bỏ lượt.",
+                onlineConnected: "Đã kết nối! Đang tự động bắt đầu...", onlineWaiting: "Đang chờ đối thủ vào phòng...",
+                connLost: "Đối thủ đã mất kết nối!", replay: "Chơi Lại", exit: "Thoát Màn Hình Chính",
+                copied: "Đã sao chép link phòng!", copyLink: "📋 Sao Chép Link Mời",
+                replayReq: "Đối thủ {sender} gửi lời mời chơi lại ván mới. Bạn có chấp nhận không?",
+                replayWaiting: "Đang chờ đối thủ trả lời...",
+                replayRejected: "Đối thủ đã từ chối lời mời chơi lại!",
+                accept: "Chấp Nhận", reject: "Từ Chối",
+                lblTurn: "Lượt", lblTotal: "Tổng", invTitle: "Lời Mời Chơi Lại",
+                lblTurnTime: "Thời Gian/Lượt (Giây)", lblTotalTime: "Tổng Thời Gian (Phút)",
+                menuRules: "Luật", menuLb: "BXH", closeRules: "Đã Hiểu",
+                rulesHeader: "📖 Luật Chơi Cờ Lật (Reversi)",
+                lbModalTitle: "🏆 Bảng Thành Tích Công Khai",
+                lbRank: "Hạng", lbName: "Người Chơi", lbWins: "Trận Thắng",
+                totalWinsText: "Trận Thắng Tích Lũy:",
+                showLbBtn: "🏆 Xem Bảng Xếp Hạng Công Khai",
+                npTitle: "Chào Mừng Người Chơi Mới!",
+                npDesc: "Bạn chưa từng tham gia trò chơi. Vui lòng nhập tên để lưu hồ sơ và tham gia phòng đấu:",
+                npBtn: "Vào Game & Kết Nối",
+                rulesHTML: `
+                    <h4>1. Cách di chuyển và lật quân:</h4>
+                    <ul>
+                        <li>Người chơi cầm quân <b>Đen luôn được đi trước</b>. Hai người chơi luân phiên nhau đặt một quân cờ mới của mình vào các ô trống trên bàn cờ.</li>
+                        <li>Mỗi nước đi hợp lệ phải đặt quân cờ sao cho <b>kẹp được ít nhất một quân của đối thủ</b> nằm trên một đường thẳng giữa quân cờ mới đặt và một quân cờ khác cùng màu đã có sẵn.</li>
+                        <li>Khi kẹp thành công, bạn <b>lật toàn bộ các quân của đối thủ</b> nằm giữa đường đó thành màu quân của bạn.</li>
+                    </ul>
+                    <h4>2. Mất lượt và kết thúc game:</h4>
+                    <ul>
+                        <li>Nếu đến lượt nhưng không có nước đi hợp lệ, bạn sẽ <b>bị mất lượt</b>.</li>
+                        <li>Trò chơi kết thúc khi bàn cờ đầy hoặc cả hai không thể đi tiếp. Người nhiều quân hơn sẽ thắng.</li>
+                    </ul>
+                `
+            },
+            zh: {
+                title: "黑白棋 (Reversi)", mode: "游戏模式", pvp: "本地双人对战", ai: "人机对战 (AI)", online: "在线联机对战",
+                size: "棋盘大小", p1Label: "你的名字", p2Label: "玩家 2 (白棋)", start: "开始游戏",
+                createRoom: "创建房间", joinRoom: "加入房间", yourCode: "你的房间代码:", connect: "连接对手",
+                defP1: "玩家 1", defP2: "玩家 2", aiName: "AI 电脑",
+                turn: "轮到: {name}", win: "{name} 获胜！", draw: "平局！",
+                timeoutMove: "回合超时！", timeoutTotal: "总时间耗尽！", normalEnd: "游戏结束",
+                pass: "{name} 无处可下，自动跳过！",
+                onlineConnected: "已连接！游戏即将自动开始...", onlineWaiting: "正在等待对手加入...",
+                connLost: "对手已断开连接！", replay: "再玩一局", exit: "返回主菜单",
+                copied: "房间链接已复制！", copyLink: "📋 复制邀请链接",
+                replayReq: "对手 {sender} 邀请你再玩一局，是否同意？",
+                replayWaiting: "正在等待对手回应...",
+                replayRejected: "对手拒绝了再玩一局的邀请！",
+                accept: "同意", reject: "拒绝",
+                lblTurn: "回合", lblTotal: "总计", invTitle: "再玩一局邀请",
+                lblTurnTime: "每步限时 (秒)", lblTotalTime: "局域总时 (分)",
+                menuRules: "规则", menuLb: "排行榜", closeRules: "知道了",
+                rulesHeader: "📖 黑白棋规则指南",
+                lbModalTitle: "🏆 公开排行榜",
+                lbRank: "排名", lbName: "玩家", lbWins: "胜利场次",
+                totalWinsText: "累计胜利场次:",
+                showLbBtn: "🏆 查看公开排行榜",
+                npTitle: "欢迎新玩家！",
+                npDesc: "您尚未参与过游戏，请输入您的名字以建立档案并加入房间：",
+                npBtn: "进入游戏并连接",
+                rulesHTML: `
+                    <h4>1. 移动与翻转棋子：</h4>
+                    <ul>
+                        <li><b>执黑棋者先手</b>。两名玩家轮流将己方新棋子放入棋盘空位中。</li>
+                        <li>每一次合法下子必须<b>夹住对方至少一颗棋子</b>（在横向、纵向或斜向线上）。</li>
+                        <li>夹击成功后，被夹在中间的所有对方棋子将<b>翻转为己方颜色</b>。</li>
+                    </ul>
+                    <h4>2. 跳过回合与游戏结束：</h4>
+                    <ul>
+                        <li>如果轮到你时找不到可夹击位置，你将<b>自动跳过回合</b>。</li>
+                        <li>当棋盘填满或双方都无法下子时游戏结束，棋子多者获胜。</li>
+                    </ul>
+                `
+            }
+        };
+
+        function switchLanguage(l, event) {
+            lang = l;
+            document.querySelectorAll('.lang-btn').forEach(btn => btn.classList.remove('active'));
+            if(event) event.target.classList.add('active');
+            applyLanguageTexts();
+            if(isAI) {
+                players[WHITE] = i18n[lang].aiName;
+                document.getElementById('display-p2-name').innerText = players[WHITE];
+            }
+            if(!document.getElementById('game-screen').classList.contains('hidden')) {
+                updateUI();
+            }
+        }
+
+        function applyLanguageTexts() {
+            const t = i18n[lang];
+            document.getElementById('title-game').innerText = t.title;
+            document.getElementById('lbl-mode').innerText = t.mode;
+            document.getElementById('opt-pvp').innerText = t.pvp;
+            document.getElementById('opt-ai').innerText = t.ai;
+            document.getElementById('opt-online').innerText = t.online;
+            document.getElementById('lbl-size').innerText = t.size;
+            document.getElementById('lbl-turn-time').innerText = t.lblTurnTime;
+            document.getElementById('lbl-total-time').innerText = t.lblTotalTime;
+            document.getElementById('p1-label').innerText = t.p1Label;
+            document.getElementById('p2-label').innerText = t.p2Label;
+            document.getElementById('start-btn').innerText = t.start;
+            document.getElementById('btn-create-room').innerText = t.createRoom;
+            document.getElementById('btn-show-join').innerText = t.joinRoom;
+            document.getElementById('lbl-your-code').innerText = t.yourCode;
+            document.getElementById('btn-connect-room').innerText = t.connect;
+            document.getElementById('btn-copy-link').innerText = t.copyLink;
+            document.getElementById('m-btn-replay').innerText = t.replay;
+            document.getElementById('m-btn-exit').innerText = t.exit;
+            document.getElementById('inv-btn-accept').innerText = t.accept;
+            document.getElementById('inv-btn-reject').innerText = t.reject;
+            
+            document.getElementById('lbl-p1-turn').innerText = t.lblTurn;
+            document.getElementById('lbl-p2-turn').innerText = t.lblTurn;
+            document.getElementById('lbl-p1-total').innerText = t.lblTotal;
+            document.getElementById('lbl-p2-total').innerText = t.lblTotal;
+            document.getElementById('inv-title').innerText = t.invTitle;
+
+            document.getElementById('lbl-btn-rules').innerText = t.menuRules;
+            document.getElementById('lbl-btn-lb').innerText = t.menuLb;
+            document.getElementById('r-modal-title').innerText = t.rulesHeader;
+            document.getElementById('rules-text-box').innerHTML = t.rulesHTML;
+            document.getElementById('btn-close-rules').innerText = t.closeRules;
+            
+            document.getElementById('lb-modal-title').innerText = t.lbModalTitle;
+            document.getElementById('lb-th-rank').innerText = t.lbRank;
+            document.getElementById('lb-th-name').innerText = t.lbName;
+            document.getElementById('lb-th-wins').innerText = t.lbWins;
+            document.getElementById('lbl-total-wins-text').innerText = t.totalWinsText;
+            document.getElementById('btn-show-lb').innerText = t.showLbBtn;
+
+            document.getElementById('np-modal-title').innerText = t.npTitle;
+            document.getElementById('np-modal-desc').innerText = t.npDesc;
+            document.getElementById('np-btn-submit').innerText = t.npBtn;
+        }
+
+        /* =========================================================
+           3. LOGIC TRÒ CHƠI & ONLINE (PEERJS)
+           ========================================================= */
+        let gameConfig = { turnTime: 30, totalTime: 600 };
+        const EMPTY = 0, BLACK = 1, WHITE = 2;
+        const DIRECTIONS = [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+
+        let N = 8, isAI = false, isOnline = false, isHost = false, myOnlineColor = BLACK;
+        let peer = null, conn = null, board = [], turn = BLACK;
+        let players = { [BLACK]: "", [WHITE]: "" };
+        let totalTimes = { [BLACK]: 0, [WHITE]: 0 };
+        let turnTimeLeft = 0, globalTimerInterval = null;
+        let currentBCount = 0, currentWCount = 0;
+        let shareableLink = "";
+        let isGameOver = false;
+
+        function readTimeConfig() {
+            let tTime = parseInt(document.getElementById('input-turn-time').value) || 30;
+            let totTime = parseInt(document.getElementById('input-total-time').value) || 10;
+            gameConfig.turnTime = Math.max(5, tTime);
+            gameConfig.totalTime = Math.max(1, totTime) * 60;
+        }
+
+        window.addEventListener('load', () => {
+            applyLanguageTexts();
+            
+            initDatabase((hasHistory) => {
+                const urlParams = new URLSearchParams(window.location.search);
+                const roomParam = urlParams.get('room');
+                
+                if (roomParam) {
+                    document.getElementById('game-mode').value = 'online';
+                    document.getElementById('game-mode').dispatchEvent(new Event('change'));
+                    document.getElementById('room-code-input').value = roomParam;
+
+                    // KIỂM TRA LỊCH SỬ NGƯỜI CHƠI KHI VÀO BẰNG LINK
+                    if (hasHistory && currentPlayer.name) {
+                        // Trường hợp 1: Đã từng chơi -> Tự động kết nối với tên cũ
+                        autoConnectWithRoom(roomParam);
+                    } else {
+                        // Trường hợp 2: Chưa từng chơi -> Mở Modal bắt nhập tên
+                        pendingRoomCode = roomParam;
+                        document.getElementById('new-player-modal').classList.add('active');
+                    }
+                }
+            });
+        });
+
+        // Xử lý khi người chơi mới bấm lưu tên trên Modal
+        document.getElementById('np-btn-submit').addEventListener('click', () => {
+            const inputName = document.getElementById('np-input-name').value.trim();
+            if (!inputName) {
+                alert("Vui lòng nhập tên của bạn!");
+                return;
+            }
+            savePlayerNameToDB(inputName);
+            document.getElementById('new-player-modal').classList.remove('active');
+            if (pendingRoomCode) {
+                autoConnectWithRoom(pendingRoomCode);
+            }
+        });
+
+        document.getElementById('p1-name').addEventListener('input', (e) => {
+            savePlayerNameToDB(e.target.value.trim());
+        });
+
+        document.getElementById('game-mode').addEventListener('change', (e) => {
+            const mode = e.target.value;
+            isAI = (mode === 'ai'); isOnline = (mode === 'online');
+            const p2Group = document.getElementById('p2-name-group');
+            const onlinePanel = document.getElementById('online-panel');
+            const startBtn = document.getElementById('start-btn');
+
+            if (isOnline) {
+                p2Group.classList.add('hidden'); onlinePanel.classList.remove('hidden'); startBtn.classList.add('hidden');
+            } else {
+                onlinePanel.classList.add('hidden'); startBtn.classList.remove('hidden');
+                if (isAI) p2Group.classList.add('hidden'); else p2Group.classList.remove('hidden');
+            }
+        });
+
+        document.getElementById('btn-create-room').addEventListener('click', () => {
+            if(!currentPlayer.name) {
+                const defaultName = document.getElementById('p1-name').value.trim() || "Người chơi";
+                savePlayerNameToDB(defaultName);
+            }
+
+            isHost = true; myOnlineColor = BLACK;
+            readTimeConfig();
+            document.getElementById('join-input-group').classList.add('hidden');
+            document.getElementById('room-code-display').classList.remove('hidden');
+            document.getElementById('online-status').innerText = "Connecting...";
+
+            const roomCode = Math.floor(100000 + Math.random() * 900000).toString();
+            peer = new Peer('rvs-' + roomCode);
+
+            peer.on('open', () => {
+                document.getElementById('my-room-code').innerText = roomCode;
+                document.getElementById('online-status').innerText = i18n[lang].onlineWaiting;
+                const currentUrl = window.location.href.split('?')[0];
+                shareableLink = `${currentUrl}?room=${roomCode}`;
+            });
+
+            peer.on('connection', (c) => {
+                conn = c; setupConnectionListeners();
+                document.getElementById('online-status').innerText = i18n[lang].onlineConnected;
+                setTimeout(() => {
+                    N = parseInt(document.getElementById('board-size').value);
+                    players[BLACK] = currentPlayer.name || i18n[lang].defP1;
+                    if(!players[WHITE]) players[WHITE] = i18n[lang].defP2;
+                    conn.send({ 
+                        type: 'START_GAME', 
+                        N, 
+                        p1Name: players[BLACK], 
+                        p2Name: players[WHITE],
+                        turnTime: gameConfig.turnTime,
+                        totalTime: gameConfig.totalTime
+                    });
+                    initBoardAndStart();
+                }, 800);
+            });
+        });
+
+        document.getElementById('btn-copy-link').addEventListener('click', () => {
+            if (shareableLink) {
+                navigator.clipboard.writeText(shareableLink);
+                alert(i18n[lang].copied);
+            }
+        });
+
+        document.getElementById('btn-show-join').addEventListener('click', () => {
+            document.getElementById('room-code-display').classList.add('hidden');
+            document.getElementById('join-input-group').classList.remove('hidden');
+        });
+
+        document.getElementById('btn-connect-room').addEventListener('click', () => {
+            const code = document.getElementById('room-code-input').value.trim();
+            if(code) {
+                if(!isHasHistory && !currentPlayer.name) {
+                    pendingRoomCode = code;
+                    document.getElementById('new-player-modal').classList.add('active');
+                } else {
+                    autoConnectWithRoom(code);
+                }
+            }
+        });
+
+        function autoConnectWithRoom(code) {
+            document.getElementById('join-input-group').classList.remove('hidden');
+            document.getElementById('room-code-display').classList.add('hidden');
+            document.getElementById('online-status').innerText = "Connecting...";
+            isHost = false; myOnlineColor = WHITE;
+            peer = new Peer();
+            peer.on('open', () => {
+                conn = peer.connect('rvs-' + code);
+                setupConnectionListeners();
+            });
+        }
+
+        function setupConnectionListeners() {
+            conn.on('open', () => {
+                if(!isHost) {
+                    const name = currentPlayer.name || i18n[lang].defP2;
+                    conn.send({ type: 'GUEST_INFO', name });
+                    document.getElementById('online-status').innerText = i18n[lang].onlineConnected;
+                }
+            });
+            conn.on('data', handleNetworkData);
+            conn.on('close', () => alert(i18n[lang].connLost));
+        }
+
+        function handleNetworkData(data) {
+            if(data.type === 'GUEST_INFO' && isHost) players[WHITE] = data.name;
+            if(data.type === 'START_GAME') {
+                N = data.N; players[BLACK] = data.p1Name; players[WHITE] = data.p2Name;
+                gameConfig.turnTime = data.turnTime;
+                gameConfig.totalTime = data.totalTime;
+                initBoardAndStart();
+            }
+            if(data.type === 'MOVE') { executeMove(data.r, data.c, data.flips, true); }
+            
+            if(data.type === 'REPLAY_REQ') {
+                document.getElementById('result-modal').classList.remove('active');
+                document.getElementById('inv-text').innerText = i18n[lang].replayReq.replace('{sender}', data.sender);
+                document.getElementById('inv-actions').classList.remove('hidden');
+                document.getElementById('invite-modal').classList.add('active');
+            }
+            if(data.type === 'REPLAY_ACCEPT') {
+                document.getElementById('invite-modal').classList.remove('active');
+                initBoardAndStart();
+            }
+            if(data.type === 'REPLAY_REJECT') {
+                document.getElementById('inv-text').innerText = i18n[lang].replayRejected;
+                document.getElementById('inv-actions').classList.add('hidden');
+                setTimeout(() => { document.getElementById('invite-modal').classList.remove('active'); }, 2000);
+            }
+        }
+
+        document.getElementById('inv-btn-accept').addEventListener('click', () => {
+            if(conn && conn.open) conn.send({ type: 'REPLAY_ACCEPT' });
+            document.getElementById('invite-modal').classList.remove('active');
+            initBoardAndStart();
+        });
+
+        document.getElementById('inv-btn-reject').addEventListener('click', () => {
+            if(conn && conn.open) conn.send({ type: 'REPLAY_REJECT' });
+            document.getElementById('invite-modal').classList.remove('active');
+        });
+
+        document.getElementById('start-btn').addEventListener('click', () => {
+            if(!isOnline) {
+                readTimeConfig();
+                setupNewMatch();
+            }
+        });
+
+        function setupNewMatch() {
+            N = parseInt(document.getElementById('board-size').value);
+            players[BLACK] = document.getElementById('p1-name').value.trim() || i18n[lang].defP1;
+            savePlayerNameToDB(players[BLACK]);
+            players[WHITE] = isAI ? i18n[lang].aiName : (document.getElementById('p2-name').value.trim() || i18n[lang].defP2);
+            initBoardAndStart();
+        }
+
+        function initBoardAndStart() {
+            isGameOver = false;
+            document.getElementById('display-p1-name').innerText = players[BLACK];
+            document.getElementById('display-p2-name').innerText = players[WHITE];
+            document.getElementById('setup-screen').classList.add('hidden');
+            document.getElementById('game-screen').classList.remove('hidden');
+            document.getElementById('result-modal').classList.remove('active');
+            document.getElementById('invite-modal').classList.remove('active');
+
+            board = Array(N).fill(null).map(() => Array(N).fill(EMPTY));
+            const mid = N / 2;
+            board[mid-1][mid-1] = WHITE; board[mid][mid] = WHITE;
+            board[mid-1][mid] = BLACK;   board[mid][mid-1] = BLACK;
+
+            turn = BLACK; 
+            turnTimeLeft = gameConfig.turnTime;
+            totalTimes[BLACK] = gameConfig.totalTime; 
+            totalTimes[WHITE] = gameConfig.totalTime;
+
+            const boardDiv = document.getElementById('board');
+            const cellSize = N === 10 ? 34 : (N === 6 ? 48 : 42);
+            boardDiv.style.gridTemplateColumns = `repeat(${N}, ${cellSize}px)`;
+            boardDiv.style.gridTemplateRows = `repeat(${N}, ${cellSize}px)`;
+
+            let styleTag = document.getElementById('dynamic-board-style') || document.createElement('style');
+            styleTag.id = 'dynamic-board-style';
+            styleTag.innerHTML = `.cell { width: ${cellSize}px; height: ${cellSize}px; } .cell.valid-move::after { width: ${cellSize*0.35}px; height: ${cellSize*0.35}px; }`;
+            document.head.appendChild(styleTag);
+
+            startTimers(); updateUI();
+        }
+
+        function startTimers() {
+            clearInterval(globalTimerInterval);
+            if (isGameOver) return;
+
+            globalTimerInterval = setInterval(() => {
+                if (isGameOver) { clearInterval(globalTimerInterval); return; }
+                totalTimes[turn]--;
+                if (totalTimes[turn] <= 0) { handleTimeout(true); return; }
+                if (!(isAI && turn === WHITE)) {
+                    turnTimeLeft--;
+                    if (turnTimeLeft <= 0) { handleTimeout(false); return; }
+                }
+                updateTimerDisplay();
+            }, 1000);
+        }
+
+        function updateTimerDisplay() {
+            document.getElementById('p1-turn-timer').innerText = `${turn === BLACK ? turnTimeLeft : gameConfig.turnTime}s`;
+            document.getElementById('p2-turn-timer').innerText = `${turn === WHITE ? turnTimeLeft : gameConfig.turnTime}s`;
+            const f = (sec) => `${Math.floor(sec/60).toString().padStart(2,'0')}:${(sec%60).toString().padStart(2,'0')}`;
+            document.getElementById('p1-total-timer').innerText = f(totalTimes[BLACK]);
+            document.getElementById('p2-total-timer').innerText = f(totalTimes[WHITE]);
+        }
+
+        function handleTimeout(isTotal) {
+            isGameOver = true;
+            clearInterval(globalTimerInterval);
+            const w = turn === BLACK ? WHITE : BLACK;
+            
+            if (!isOnline && w === BLACK) {
+                recordWinForCurrentPlayer();
+            }
+
+            showResultModal(isTotal ? i18n[lang].timeoutTotal : i18n[lang].timeoutMove, i18n[lang].win.replace('{name}', players[w]), w);
+            updateUI();
+        }
+
+        function updateUI() {
+            const boardDiv = document.getElementById('board');
+            boardDiv.innerHTML = '';
+            let bCount = 0, wCount = 0;
+            const validMoves = isGameOver ? [] : getValidMoves(turn);
+
+            for (let r = 0; r < N; r++) {
+                for (let c = 0; c < N; c++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    if (board[r][c] === BLACK) bCount++;
+                    if (board[r][c] === WHITE) wCount++;
+
+                    if (board[r][c] !== EMPTY) {
+                        const p = document.createElement('div');
+                        p.className = `piece-container ${board[r][c] === WHITE ? 'flipped-white' : ''}`;
+                        p.innerHTML = `<div class="piece-front"></div><div class="piece-back"></div>`;
+                        cell.appendChild(p);
+                    } else {
+                        const move = validMoves.find(m => m.r === r && m.c === c);
+                        if (!isGameOver && move && (!isOnline || turn === myOnlineColor) && !(isAI && turn === WHITE)) {
+                            cell.classList.add('valid-move');
+                            cell.addEventListener('click', () => { executeMove(r, c, move.flips); });
+                        }
+                    }
+                    boardDiv.appendChild(cell);
+                }
+            }
+
+            currentBCount = bCount; currentWCount = wCount;
+            document.getElementById('black-score').innerText = bCount;
+            document.getElementById('white-score').innerText = wCount;
+            document.getElementById('p1-box').className = `score-box ${turn === BLACK ? 'active-turn' : ''}`;
+            document.getElementById('p2-box').className = `score-box ${turn === WHITE ? 'active-turn' : ''}`;
+            document.getElementById('turn-indicator').innerText = i18n[lang].turn.replace('{name}', players[turn]);
+
+            if (!isGameOver && validMoves.length === 0) {
+                const nextTurn = turn === BLACK ? WHITE : BLACK;
+                if (getValidMoves(nextTurn).length === 0) {
+                    isGameOver = true;
+                    clearInterval(globalTimerInterval);
+                    let txt = i18n[lang].draw, w = null;
+                    if (bCount > wCount) { 
+                        txt = i18n[lang].win.replace('{name}', players[BLACK]); w = BLACK; 
+                        if (!isOnline) recordWinForCurrentPlayer();
+                    } else if (wCount > bCount) { 
+                        txt = i18n[lang].win.replace('{name}', players[WHITE]); w = WHITE; 
+                    }
+                    showResultModal(i18n[lang].normalEnd, txt, w);
+                } else {
+                    alert(i18n[lang].pass.replace('{name}', players[turn]));
+                    turn = nextTurn; 
+                    turnTimeLeft = gameConfig.turnTime; 
+                    startTimers(); 
+                    updateUI();
+                }
+            } else if (!isGameOver && isAI && turn === WHITE) {
+                setTimeout(() => makeAIMove(validMoves), 500);
+            }
+        }
+
+        function executeMove(r, c, flips, isRemote = false) {
+            if (isGameOver) return;
+            board[r][c] = turn;
+            flips.forEach(p => board[p.r][p.c] = turn);
+            if (isOnline && !isRemote) conn.send({ type: 'MOVE', r, c, flips });
+            turn = turn === BLACK ? WHITE : BLACK; 
+            turnTimeLeft = gameConfig.turnTime; 
+            startTimers(); updateUI();
+        }
+
+        function showResultModal(reason, winnerText, winnerSign) {
+            isGameOver = true;
+            clearInterval(globalTimerInterval);
+            document.getElementById('m-reason').innerText = reason;
+            document.getElementById('m-winner').innerText = winnerText;
+            document.getElementById('m-p1-name').innerText = players[BLACK];
+            document.getElementById('m-p2-name').innerText = players[WHITE];
+            document.getElementById('m-p1-score').innerText = currentBCount;
+            document.getElementById('m-p2-score').innerText = currentWCount;
+            document.getElementById('result-modal').classList.add('active');
+        }
+
+        document.getElementById('m-btn-replay').addEventListener('click', () => {
+            if (isOnline) {
+                if (conn && conn.open) {
+                    conn.send({ type: 'REPLAY_REQ', sender: players[myOnlineColor] });
+                    document.getElementById('result-modal').classList.remove('active');
+                    document.getElementById('inv-text').innerText = i18n[lang].replayWaiting;
+                    document.getElementById('inv-actions').classList.add('hidden');
+                    document.getElementById('invite-modal').classList.add('active');
+                }
+            } else {
+                readTimeConfig();
+                setupNewMatch();
+            }
+        });
+
+        document.getElementById('m-btn-exit').addEventListener('click', () => {
+            if(conn) conn.close();
+            window.location.href = window.location.pathname;
+        });
+
+        function makeAIMove(moves) {
+            if (isGameOver) return;
+            moves.sort((a,b) => b.flips.length - a.flips.length);
+            executeMove(moves[0].r, moves[0].c, moves[0].flips);
+        }
+
+        function getValidMoves(p) {
+            let moves = [];
+            for (let r = 0; r < N; r++) {
+                for (let c = 0; c < N; c++) {
+                    if (board[r][c] !== EMPTY) continue;
+                    let flips = getFlips(r, c, p);
+                    if (flips.length > 0) moves.push({ r, c, flips });
+                }
+            }
+            return moves;
+        }
+
+        function getFlips(r, c, p) {
+            let total = [], opp = p === BLACK ? WHITE : BLACK;
+            for (let [dr, dc] of DIRECTIONS) {
+                let cur = [], nr = r + dr, nc = c + dc;
+                while (nr >= 0 && nr < N && nc >= 0 && nc < N && board[nr][nc] === opp) {
+                    cur.push({ r: nr, c: nc }); nr += dr; nc += dc;
+                }
+                if (nr >= 0 && nr < N && nc >= 0 && nc < N && board[nr][nc] === p) total = total.concat(cur);
+            }
+            return total;
+        }
+
+        /* Modal Tương Tác */
+        document.getElementById('btn-open-lb').addEventListener('click', renderLeaderboard);
+        document.getElementById('btn-show-lb').addEventListener('click', renderLeaderboard);
+        document.getElementById('btn-close-lb').addEventListener('click', () => {
+            document.getElementById('lb-modal').classList.remove('active');
+        });
+
+        document.getElementById('btn-quick-rules').addEventListener('click', () => {
+            document.getElementById('rules-modal').classList.add('active');
+        });
+        document.getElementById('btn-close-rules').addEventListener('click', () => {
+            document.getElementById('rules-modal').classList.remove('active');
+        });
+    </script>
+</body>
+</html>
