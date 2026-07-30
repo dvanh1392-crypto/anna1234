@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cờ Lật / 黑白棋 Online & Leaderboard</title>
-    <!-- Thư viện PeerJS hỗ trợ chơi Online -->
-    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <!-- Thư viện Socket.io hỗ trợ chơi Online -->
+    <script src="/socket.io/socket.io.js"></script>
     <style>
         :root {
             --bg-color: #0f172a;
@@ -777,20 +777,26 @@
         }
 
         /* =========================================================
-           3. LOGIC TRÒ CHƠI & ONLINE (PEERJS)
+           3. LOGIC TRÒ CHƠI & ONLINE (SOCKET.IO)
            ========================================================= */
         let gameConfig = { turnTime: 30, totalTime: 600 };
         const EMPTY = 0, BLACK = 1, WHITE = 2;
         const DIRECTIONS = [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
 
         let N = 8, isAI = false, isOnline = false, isHost = false, myOnlineColor = BLACK;
-        let peer = null, conn = null, board = [], turn = BLACK;
+        let socket = null, board = [], turn = BLACK;
         let players = { [BLACK]: "", [WHITE]: "" };
         let totalTimes = { [BLACK]: 0, [WHITE]: 0 };
         let turnTimeLeft = 0, globalTimerInterval = null;
         let currentBCount = 0, currentWCount = 0;
         let shareableLink = "";
         let isGameOver = false;
+
+        function sendGameData(data) {
+            if (socket && socket.connected) {
+                socket.emit('game_event', data);
+            }
+        }
 
         function readTimeConfig() {
             let tTime = parseInt(document.getElementById('input-turn-time').value) || 30;
@@ -870,33 +876,17 @@
             document.getElementById('online-status').innerText = "Connecting...";
 
             const roomCode = Math.floor(100000 + Math.random() * 900000).toString();
-            peer = new Peer('rvs-' + roomCode);
 
-            peer.on('open', () => {
-                document.getElementById('my-room-code').innerText = roomCode;
-                document.getElementById('online-status').innerText = i18n[lang].onlineWaiting;
-                const currentUrl = window.location.href.split('?')[0];
-                shareableLink = `${currentUrl}?room=${roomCode}`;
-            });
+            if (!socket) socket = io();
+            socket.off();
+            setupSocketListeners();
 
-            peer.on('connection', (c) => {
-                conn = c; setupConnectionListeners();
-                document.getElementById('online-status').innerText = i18n[lang].onlineConnected;
-                setTimeout(() => {
-                    N = parseInt(document.getElementById('board-size').value);
-                    players[BLACK] = currentPlayer.name || i18n[lang].defP1;
-                    if(!players[WHITE]) players[WHITE] = i18n[lang].defP2;
-                    conn.send({ 
-                        type: 'START_GAME', 
-                        N, 
-                        p1Name: players[BLACK], 
-                        p2Name: players[WHITE],
-                        turnTime: gameConfig.turnTime,
-                        totalTime: gameConfig.totalTime
-                    });
-                    initBoardAndStart();
-                }, 800);
-            });
+            socket.emit('create_room', { roomCode });
+
+            document.getElementById('my-room-code').innerText = roomCode;
+            document.getElementById('online-status').innerText = i18n[lang].onlineWaiting;
+            const currentUrl = window.location.href.split('?')[0];
+            shareableLink = `${currentUrl}?room=${roomCode}`;
         });
 
         document.getElementById('btn-copy-link').addEventListener('click', () => {
@@ -928,23 +918,50 @@
             document.getElementById('room-code-display').classList.add('hidden');
             document.getElementById('online-status').innerText = "Connecting...";
             isHost = false; myOnlineColor = WHITE;
-            peer = new Peer();
-            peer.on('open', () => {
-                conn = peer.connect('rvs-' + code);
-                setupConnectionListeners();
-            });
+
+            if (!socket) socket = io();
+            socket.off();
+            setupSocketListeners();
+
+            socket.emit('join_room', { roomCode: code });
         }
 
-        function setupConnectionListeners() {
-            conn.on('open', () => {
-                if(!isHost) {
+        function setupSocketListeners() {
+            socket.on('room_error', (data) => {
+                alert(data.message || 'Lỗi kết nối phòng!');
+                document.getElementById('online-status').innerText = data.message;
+            });
+
+            socket.on('player_joined', () => {
+                document.getElementById('online-status').innerText = i18n[lang].onlineConnected;
+                if (isHost) {
+                    setTimeout(() => {
+                        N = parseInt(document.getElementById('board-size').value);
+                        players[BLACK] = currentPlayer.name || i18n[lang].defP1;
+                        if (!players[WHITE]) players[WHITE] = i18n[lang].defP2;
+                        sendGameData({ 
+                            type: 'START_GAME', 
+                            N, 
+                            p1Name: players[BLACK], 
+                            p2Name: players[WHITE],
+                            turnTime: gameConfig.turnTime,
+                            totalTime: gameConfig.totalTime
+                        });
+                        initBoardAndStart();
+                    }, 500);
+                } else {
                     const name = currentPlayer.name || i18n[lang].defP2;
-                    conn.send({ type: 'GUEST_INFO', name });
-                    document.getElementById('online-status').innerText = i18n[lang].onlineConnected;
+                    sendGameData({ type: 'GUEST_INFO', name });
                 }
             });
-            conn.on('data', handleNetworkData);
-            conn.on('close', () => alert(i18n[lang].connLost));
+
+            socket.on('game_event', (data) => {
+                handleNetworkData(data);
+            });
+
+            socket.on('player_left', () => {
+                alert(i18n[lang].connLost);
+            });
         }
 
         function handleNetworkData(data) {
@@ -975,13 +992,13 @@
         }
 
         document.getElementById('inv-btn-accept').addEventListener('click', () => {
-            if(conn && conn.open) conn.send({ type: 'REPLAY_ACCEPT' });
+            sendGameData({ type: 'REPLAY_ACCEPT' });
             document.getElementById('invite-modal').classList.remove('active');
             initBoardAndStart();
         });
 
         document.getElementById('inv-btn-reject').addEventListener('click', () => {
-            if(conn && conn.open) conn.send({ type: 'REPLAY_REJECT' });
+            sendGameData({ type: 'REPLAY_REJECT' });
             document.getElementById('invite-modal').classList.remove('active');
         });
 
@@ -1134,7 +1151,7 @@
             if (isGameOver) return;
             board[r][c] = turn;
             flips.forEach(p => board[p.r][p.c] = turn);
-            if (isOnline && !isRemote) conn.send({ type: 'MOVE', r, c, flips });
+            if (isOnline && !isRemote) sendGameData({ type: 'MOVE', r, c, flips });
             turn = turn === BLACK ? WHITE : BLACK; 
             turnTimeLeft = gameConfig.turnTime; 
             startTimers(); updateUI();
@@ -1154,13 +1171,11 @@
 
         document.getElementById('m-btn-replay').addEventListener('click', () => {
             if (isOnline) {
-                if (conn && conn.open) {
-                    conn.send({ type: 'REPLAY_REQ', sender: players[myOnlineColor] });
-                    document.getElementById('result-modal').classList.remove('active');
-                    document.getElementById('inv-text').innerText = i18n[lang].replayWaiting;
-                    document.getElementById('inv-actions').classList.add('hidden');
-                    document.getElementById('invite-modal').classList.add('active');
-                }
+                sendGameData({ type: 'REPLAY_REQ', sender: players[myOnlineColor] });
+                document.getElementById('result-modal').classList.remove('active');
+                document.getElementById('inv-text').innerText = i18n[lang].replayWaiting;
+                document.getElementById('inv-actions').classList.add('hidden');
+                document.getElementById('invite-modal').classList.add('active');
             } else {
                 readTimeConfig();
                 setupNewMatch();
@@ -1168,7 +1183,7 @@
         });
 
         document.getElementById('m-btn-exit').addEventListener('click', () => {
-            if(conn) conn.close();
+            if(socket) socket.disconnect();
             window.location.href = window.location.pathname;
         });
 
