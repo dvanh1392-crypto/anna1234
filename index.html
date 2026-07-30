@@ -619,6 +619,25 @@
             updatePlayerCardUI();
         }
 
+        function recordWinForPlayerName(winnerName) {
+            if (!winnerName || winnerName === i18n[lang].aiName) return;
+
+            if (currentPlayer.name && winnerName === currentPlayer.name) {
+                recordWinForCurrentPlayer();
+            } else {
+                const tx = db.transaction("player_stats", "readwrite");
+                const store = tx.objectStore("player_stats");
+                const key = "PLR-NAME-" + winnerName.toLowerCase();
+                const getReq = store.get(key);
+                getReq.onsuccess = function() {
+                    let record = getReq.result || { id: key, name: winnerName, win_count: 0 };
+                    record.name = winnerName;
+                    record.win_count += 1;
+                    store.put(record);
+                };
+            }
+        }
+
         function renderLeaderboard() {
             const tx = db.transaction("player_stats", "readonly");
             const store = tx.objectStore("player_stats");
@@ -629,7 +648,7 @@
             let rank = 1;
             index.openCursor(null, "prev").onsuccess = function(e) {
                 const cursor = e.target.result;
-                if (cursor) {
+                if (cursor && rank <= 100) {
                     if(cursor.value.name) { // Chỉ hiển thị người đã có tên
                         const row = document.createElement("tr");
                         row.innerHTML = `
@@ -978,6 +997,8 @@
 
             socket.on('player_left', () => {
                 alert(i18n[lang].connLost);
+                if (socket) socket.disconnect();
+                window.location.href = window.location.pathname;
             });
         }
 
@@ -1004,7 +1025,11 @@
             if(data.type === 'REPLAY_REJECT') {
                 document.getElementById('inv-text').innerText = i18n[lang].replayRejected;
                 document.getElementById('inv-actions').classList.add('hidden');
-                setTimeout(() => { document.getElementById('invite-modal').classList.remove('active'); }, 2000);
+                setTimeout(() => { 
+                    document.getElementById('invite-modal').classList.remove('active'); 
+                    if (socket) socket.disconnect();
+                    window.location.href = window.location.pathname;
+                }, 2000);
             }
         }
 
@@ -1095,8 +1120,8 @@
             clearInterval(globalTimerInterval);
             const w = turn === BLACK ? WHITE : BLACK;
             
-            if (!isOnline && w === BLACK) {
-                recordWinForCurrentPlayer();
+            if (players[w]) {
+                recordWinForPlayerName(players[w]);
             }
 
             showResultModal(isTotal ? i18n[lang].timeoutTotal : i18n[lang].timeoutMove, i18n[lang].win.replace('{name}', players[w]), w);
@@ -1147,9 +1172,10 @@
                     let txt = i18n[lang].draw, w = null;
                     if (bCount > wCount) { 
                         txt = i18n[lang].win.replace('{name}', players[BLACK]); w = BLACK; 
-                        if (!isOnline) recordWinForCurrentPlayer();
+                        recordWinForPlayerName(players[BLACK]);
                     } else if (wCount > bCount) { 
                         txt = i18n[lang].win.replace('{name}', players[WHITE]); w = WHITE; 
+                        recordWinForPlayerName(players[WHITE]);
                     }
                     showResultModal(i18n[lang].normalEnd, txt, w);
                 } else {
