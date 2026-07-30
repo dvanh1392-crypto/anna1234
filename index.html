@@ -51,13 +51,19 @@
             width: 100%;
         }
 
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 14px;
+            gap: 8px;
+        }
+
         .header-actions {
-            position: absolute;
-            top: 15px;
-            right: 15px;
             display: flex;
             gap: 6px;
-            z-index: 10;
+            align-items: center;
+            margin-left: auto;
         }
 
         .lang-switch {
@@ -104,13 +110,14 @@
         .hidden { display: none !important; }
 
         h2 {
-            font-size: 22px;
-            margin-bottom: 18px;
-            padding-right: 120px;
+            font-size: 20px;
+            margin-bottom: 0;
+            padding-right: 0;
             text-align: left;
             background: linear-gradient(to right, #38bdf8, #818cf8);
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
+            white-space: nowrap;
         }
 
         .form-group {
@@ -232,7 +239,15 @@
             background: rgba(30, 41, 59, 0.95);
         }
 
-        .player-name { font-size: 13px; font-weight: bold; margin-bottom: 2px; }
+        .player-name { 
+            font-size: 14px; 
+            font-weight: bold; 
+            margin-bottom: 2px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 100%;
+        }
         .score-num { font-size: 20px; font-weight: 800; color: var(--accent); }
         .timer-info { font-size: 11px; color: var(--text-muted); margin-top: 1px; }
 
@@ -352,18 +367,20 @@
 
     <div class="container">
         <!-- Thanh công cụ trên cùng -->
-        <div class="header-actions">
-            <button class="btn-leaderboard-icon" id="btn-open-lb" title="Bảng thành tích">🏆 <span id="lbl-btn-lb">BXH</span></button>
-            <button class="btn-rules-icon" id="btn-quick-rules" title="Luật chơi">📖 <span id="lbl-btn-rules">Luật</span></button>
-            <div class="lang-switch">
-                <button class="lang-btn active" onclick="switchLanguage('vi', event)">VI</button>
-                <button class="lang-btn" onclick="switchLanguage('zh', event)">中</button>
+        <div class="top-bar">
+            <h2 id="title-game">Trò Chơi Cờ Lật</h2>
+            <div class="header-actions">
+                <button class="btn-leaderboard-icon" id="btn-open-lb" title="Bảng thành tích">🏆 <span id="lbl-btn-lb">BXH</span></button>
+                <button class="btn-rules-icon" id="btn-quick-rules" title="Luật chơi">📖 <span id="lbl-btn-rules">Luật</span></button>
+                <div class="lang-switch">
+                    <button class="lang-btn active" onclick="switchLanguage('vi', event)">VI</button>
+                    <button class="lang-btn" onclick="switchLanguage('zh', event)">中</button>
+                </div>
             </div>
         </div>
 
         <!-- Màn hình Cài đặt Menu -->
         <div id="setup-screen">
-            <h2 id="title-game">Trò Chơi Cờ Lật</h2>
             
             <div class="stats-badge">
                 <span id="lbl-total-wins-text">Trận Thắng Tích Lũy:</span>
